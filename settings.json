@@ -1,5 +1,5 @@
 {
-  "mode": "pilot",
+  "mode": "experiment",
   "display_ms": 5000,
   "display_height_px": 350,
   "protocol_version": "v2.0",
