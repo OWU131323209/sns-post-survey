@@ -1,0 +1,66 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+*{box-sizing:border-box}body{margin:0;color:#1f2937;background:#fff;font:16px/1.65 system-ui,-apple-system,"Yu Gothic",sans-serif}
+#ready,#finished{padding:18px;text-align:center;border:1px solid #dce1e5;border-radius:12px;background:#f8fafc}button{width:100%;min-height:50px;padding:9px 16px;border:0;border-radius:9px;background:#315d83;color:white;font:inherit;font-weight:600;cursor:pointer}button:disabled{opacity:.5;cursor:wait}
+#card{display:none;border:1px solid #dce1e5;border-radius:12px;overflow:hidden;background:#fff}
+#heading{font-size:14px;font-weight:600;padding:10px 14px;border-bottom:1px solid #e4e8ed}
+#post{font-size:16px;padding:12px 14px;overflow-y:auto;overscroll-behavior:contain;white-space:pre-wrap;overflow-wrap:anywhere;touch-action:pan-y;-webkit-overflow-scrolling:touch;user-select:none}
+#finished{display:none}p{margin:0 0 12px}button:focus-visible{outline:3px solid #9cc5f5;outline-offset:2px}
+</style></head><body>
+<div id="ready"><p>準備ができたら、投稿を表示してください。</p><button id="start" disabled>投稿を表示する</button></div>
+<div id="card"><div id="heading">投稿</div><div id="post"></div></div>
+<div id="finished" role="status">表示が終了しました。</div>
+<script>
+const ready=document.getElementById('ready'), card=document.getElementById('card'),
+      post=document.getElementById('post'), finished=document.getElementById('finished'),
+      button=document.getElementById('start');
+let args=null, started=false, ended=false, t0=null, timer=null, maxScroll=0, maxScrollPx=0, scrollHeight=0, clientHeight=0, width=0;
+function send(type, more={}) {parent.postMessage({isStreamlitMessage:true,type,...more},'*');}
+function resize(){send('streamlit:setFrameHeight',{height:Math.ceil(document.body.getBoundingClientRect().height)+4});}
+function fill(text){
+  post.replaceChildren();
+  // Never interpret output as HTML. Lightweight Markdown bold and list markers only.
+  text=text.replace(/^\s*- /gm,'• ');
+  for(const part of text.split(/(\*\*[^\n]+?\*\*)/g)){
+    if(part.startsWith('**')&&part.endsWith('**')){const b=document.createElement('strong');b.textContent=part.slice(2,-2);post.append(b);}
+    else post.append(document.createTextNode(part));
+  }
+}
+window.addEventListener('message',e=>{
+  if(e.source!==parent || e.data?.type!=='streamlit:render')return;
+  if(started||ended)return;
+  args=e.data.args;
+  post.style.height=args.height+'px';fill(args.text);button.disabled=Boolean(e.data.disabled);resize();
+});
+function scrollSample(){
+  const denom=Math.max(0,post.scrollHeight-post.clientHeight);
+  maxScrollPx=Math.max(maxScrollPx,post.scrollTop);
+  maxScroll=Math.max(maxScroll,denom?post.scrollTop/denom:0);
+}
+post.addEventListener('scroll',scrollSample,{passive:true});
+function stop(interrupted){
+  if(ended||!started)return;
+  ended=true; clearTimeout(timer); scrollSample();
+  const elapsed=t0===null?0:performance.now()-t0;
+  post.replaceChildren();card.style.display='none';finished.style.display='block';resize();
+  send('streamlit:setComponentValue',{dataType:'json',value:{
+    elapsed_ms:Math.round(elapsed),interrupted:Boolean(interrupted),scroll_fraction:Math.round(maxScroll*1000)/1000,
+    max_scroll_px:Math.round(maxScrollPx),content_height_px:scrollHeight,view_height_px:clientHeight,view_width_px:width,
+    viewport_width_px:window.innerWidth,requested_ms:args.duration
+  }});
+}
+button.addEventListener('click',()=>{
+  if(started||!args||document.hidden)return;
+  started=true; ready.style.display='none'; card.style.display='block';post.style.visibility='hidden';resize();
+  // Wait for the browser to lay out the scroll area, then show the text for five seconds.
+  requestAnimationFrame(()=>{
+    if(ended)return;
+    post.scrollTop=0;scrollHeight=post.scrollHeight;clientHeight=post.clientHeight;width=post.clientWidth;
+    post.style.visibility='visible';t0=performance.now();
+    timer=setTimeout(()=>stop(false),args.duration);
+  });
+});
+document.addEventListener('visibilitychange',()=>{if(started&&!ended&&document.hidden)stop(true);});
+window.addEventListener('resize',resize);
+send('streamlit:componentReady',{apiVersion:1}); resize();
+</script></body></html>

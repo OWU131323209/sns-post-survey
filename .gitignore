@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+data/
+exports/
+.streamlit/secrets.toml
+posts_before_registration.json
+*.tmp
